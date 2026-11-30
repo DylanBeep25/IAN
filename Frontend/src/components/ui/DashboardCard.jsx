@@ -1,7 +1,10 @@
 import React from 'react';
 import { Eye, ExternalLink, BarChart3 } from 'lucide-react';
+import { getSafeUrl } from '../../shared/utils/security.jsx';
+import { trackResourceView } from '../../services/api.js';
 
 export default function DashboardCard({ tablero, onAbrirDetalles }) {
+  const safeUrl = getSafeUrl(tablero.url);
   return (
     // "w-full" asegura que ocupe el 100% del espacio que le asigne la columna del grid
     // 🛠️ CORREGIDO: "border border-admosa-dark/5" (Quitamos la doble 'b')
@@ -69,15 +72,18 @@ export default function DashboardCard({ tablero, onAbrirDetalles }) {
           <span>Ficha</span>
         </button>
         
-        <a 
-          href={tablero.url} 
-          target="_blank" 
-          rel="noreferrer"
-          className="flex-1 text-[10px] font-bold text-white bg-[#4a5eae] hover:bg-[#57236D] py-1.5 rounded-md transition-all flex items-center justify-center gap-1"
-        >
-          <span>Reporte</span>
-          <ExternalLink className="w-3 h-3" />
-        </a>
+        {safeUrl && (
+          <a 
+            href={safeUrl} 
+            target="_blank" 
+            rel="noopener noreferrer"
+            onClick={() => trackResourceView('dashboard', tablero._id)}
+            className="flex-1 text-[10px] font-bold text-white bg-[#4a5eae] hover:bg-[#57236D] py-1.5 rounded-md transition-all flex items-center justify-center gap-1"
+          >
+            <span>Reporte</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        )}
       </div>
     </div>
   );

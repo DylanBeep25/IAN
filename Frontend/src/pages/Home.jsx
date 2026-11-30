@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BotMessageSquare, Bot, Send, Trash2, User, Info, ExternalLink, LayoutGrid, Folder } from 'lucide-react';
-import { getRecommendations } from '../services/api.js';
+import { getRecommendations, trackResourceView } from '../services/api.js';
+import { getSafeUrl, SafeFormattedText } from '../shared/utils/security.jsx';
 import IAN from '../assets/IAN_LOGO_V4 - Editado.png'
 
 
@@ -70,12 +71,9 @@ export default function Home() {
     const userPrompt = query.trim();
     setQuery('');
     
-    // 🚀 CAMBIO CRÍTICO: Formatear el historial con ROLES
-    // Filtramos el mensaje de bienvenida inicial si queremos, o simplemente mapeamos todo.
-    // Convertimos 'agent' a 'model' (que es lo que entiende Gemini) y 'user' a 'user'.
-    const chatHistoryFormat = messages.map(msg => ({
+    const chatHistoryFormat = messages.slice(-6).map(msg => ({
       role: msg.role === 'agent' ? 'model' : 'user',
-      content: msg.text // Nuestro backend ahora espera leer 'content'
+      content: typeof msg.text === 'string' ? msg.text.slice(0, 500) : ''
     }));
 
     setMessages(prev => [...prev, { role: 'user', text: userPrompt }]);
@@ -87,11 +85,10 @@ export default function Home() {
 
       if (!result.error && result.respuesta) {
         const textoLimpio = String(result.respuesta || '');
-        const formattedMessage = textoLimpio.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        
+
         setMessages(prev => [...prev, {
           role: 'agent',
-          text: formattedMessage,
+          text: textoLimpio,
           recommendedTableros: result.recomendaciones || []
         }]);
       } else {
@@ -208,7 +205,9 @@ export default function Home() {
                     ? 'bg-admosa-blue text-white rounded-tr-none' 
                     : 'bg-white text-admosa-dark border border-admosa-dark/10 rounded-tl-none'
                 }`}>
-                  <div dangerouslySetInnerHTML={{ __html: msg.text }} className="wrap-break-word" />
+                  <div className="wrap-break-word">
+                    <SafeFormattedText text={msg.text} />
+                  </div>
 
                   {/* Grid dinámico de recursos recomendados */}
                   {msg.recommendedTableros && msg.recommendedTableros.length > 0 && (
@@ -218,7 +217,7 @@ export default function Home() {
                         const titulo = item.nombre || item.nombreCarpeta || 'Recurso Sugerido';
                         const codigo = item.codigo || (esRawData ? 'Carpeta de información' : 'INFO');
                         const etiqueta = item.pais || (esRawData ? 'Carpeta / Archivo' : 'General');
-                        const enlace = item.url || '#';
+                        const enlace = getSafeUrl(item.url);
 
                         return (
                           <div key={item._id || item.codigo || idx} className="bg-admosa-gray/30 border border-admosa-dark/5 p-3 rounded-xl shadow-xs flex flex-col justify-between space-y-2.5 text-left w-full overflow-hidden">
@@ -241,18 +240,22 @@ export default function Home() {
 
                               {esRawData ? (
                                 <button
-                                  onClick={() => navigate('/rawdata', { state: { selectedLoteId: item._id } })}
+                                  onClick={() => {
+                                    trackResourceView('rawdata', item._id);
+                                    navigate('/rawdata', { state: { selectedLoteId: item._id } });
+                                  }}
                                   className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2 py-1 rounded-md flex items-center gap-1 transition-all"
                                 >
                                   <span>Explorar</span>
                                   <ExternalLink className="w-2.5 h-2.5" />
                                 </button>
                               ) : (
-                                enlace !== '#' && (
+                                enlace && (
                                   <a 
                                     href={enlace} 
                                     target="_blank" 
-                                    rel="noreferrer" 
+                                    rel="noopener noreferrer" 
+                                    onClick={() => trackResourceView('dashboard', item._id)}
                                     className="text-[10px] bg-admosa-blue hover:bg-admosa-blue/90 text-white font-bold px-2 py-1 rounded-md flex items-center gap-1 transition-all"
                                   >
                                     <span>Acceder</span>

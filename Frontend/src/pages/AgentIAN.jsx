@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { BotMessageSquare, Bot, Send, Trash2, User, Info, ExternalLink } from 'lucide-react';
-import { getRecommendations } from '../services/api.js';
+import { getRecommendations, trackResourceView } from '../services/api.js';
+import { getSafeUrl, SafeFormattedText } from '../shared/utils/security.jsx';
 
 export default function AgentIAN() {
   const [query, setQuery] = useState('');
@@ -50,16 +51,12 @@ export default function AgentIAN() {
     try {
       const result = await getRecommendations(userPrompt);
 
-      console.log("🔥 RESULTADO LLEGANDO AL COMPONENTE:", result);
-
       if (!result.error && result.respuesta) {
-        // 💡 Aseguramos que result.respuesta sea un string válido antes de aplicar .replace()
         const textoRespuesta = String(result.respuesta || '');
-        const formattedMessage = textoRespuesta.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        
+
         setMessages(prev => [...prev, {
           role: 'agent',
-          text: formattedMessage,
+          text: textoRespuesta,
           recommendedTableros: result.recomendaciones || []
         }]);
       } else {
@@ -135,7 +132,9 @@ export default function AgentIAN() {
                     ? 'bg-admosa-blue text-white rounded-tr-none' 
                     : 'bg-white text-admosa-dark border border-admosa-dark/10 rounded-tl-none'
                 }`}>
-                  <div dangerouslySetInnerHTML={{ __html: msg.text }} className="wrap-break-word" />
+                  <div className="wrap-break-word">
+                    <SafeFormattedText text={msg.text} />
+                  </div>
 
                   {/* Grid dinámico de recursos recomendados (Tableros o RawData) */}
                   {msg.recommendedTableros && msg.recommendedTableros.length > 0 && (
@@ -146,7 +145,7 @@ export default function AgentIAN() {
                         const titulo = item.nombre || item.nombreCarpeta || 'Recurso Sugerido';
                         const codigo = item.codigo || (esRawData ? 'RAW-DATA' : 'INFO');
                         const etiqueta = item.pais || (esRawData ? 'Carpeta / Archivo' : 'General');
-                        const enlace = item.url || '#';
+                        const enlace = getSafeUrl(item.url);
 
                         return (
                           <div key={item._id || item.codigo || idx} className="bg-admosa-gray/30 border border-admosa-dark/5 p-3 rounded-xl shadow-xs flex flex-col justify-between space-y-2.5 text-left w-full overflow-hidden">
@@ -165,11 +164,12 @@ export default function AgentIAN() {
                                 <Info className="w-3 h-3" />
                                 <span>Detalles</span>
                               </button>
-                              {enlace !== '#' && (
+                              {enlace && (
                                 <a 
                                   href={enlace} 
                                   target="_blank" 
-                                  rel="noreferrer" 
+                                  rel="noopener noreferrer" 
+                                  onClick={() => trackResourceView(esRawData ? 'rawdata' : 'dashboard', item._id)}
                                   className="text-[10px] bg-admosa-blue hover:bg-admosa-blue/90 text-white font-bold px-2 py-1 rounded-md flex items-center gap-1 transition-all"
                                 >
                                   <span>Acceder</span>

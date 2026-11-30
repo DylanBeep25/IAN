@@ -18,9 +18,16 @@ const rawDataSchema = new Schema(
         },
         descripcion: { type: String },
         resumenIA: {type: String},
-        contenido: [nodeSchema]
+        contenido: [nodeSchema],
+        viewsCount: {
+            type: Number,
+            default: 0,
+            min: 0
+        }
     },
     { timestamps: true }
 );
+
+rawDataSchema.index({ viewsCount: -1 });
 
 export default model('Rawdata', rawDataSchema);

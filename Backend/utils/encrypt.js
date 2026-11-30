@@ -6,8 +6,8 @@ export const encrypt = async(password)=>{
     try {
         return await hash(password)
     } catch (err) {
-        console.error(err)
-        return err
+        console.error('Error al cifrar contraseña:', err)
+        throw err
     }
 }
 

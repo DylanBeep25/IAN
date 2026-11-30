@@ -69,11 +69,18 @@ const dashboardSchema = Schema(
         },
         actualizacion:{
             type: String
+        },
+        viewsCount:{
+            type: Number,
+            default: 0,
+            min: 0
         }
     },
     {
         timestamps: true
     }
 )
+
+dashboardSchema.index({ viewsCount: -1 })
 
 export default model('Dashboard', dashboardSchema)

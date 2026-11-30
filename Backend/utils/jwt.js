@@ -4,6 +4,9 @@ import jwt from "jsonwebtoken"
 
 export const generateJwt = async(payload)=>{
     try {
+        if (!process.env.SECRET_KEY) {
+            throw new Error('SECRET_KEY no está configurada')
+        }
         return jwt.sign(
             payload,
             process.env.SECRET_KEY,
@@ -13,7 +16,7 @@ export const generateJwt = async(payload)=>{
             }
         )
     } catch (err) {
-        console.error(err)
-        return err
+        console.error('Error al generar JWT:', err)
+        throw err
     }
 }

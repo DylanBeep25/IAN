@@ -29,6 +29,7 @@ const userSchema = Schema(
             required: [true, 'Password is required'],
             minLength: [8, 'Password must be 8 characters'],
             maxLength: [100, `Can't be overcome 100 characters`],
+            select: false
         },
         role:{
             type: String,

@@ -1,13 +1,9 @@
 import { Router } from "express";
-import { registerValidator } from "../../middlewares/validators.js";
-import { login, register } from "./auth.controller.js";
+import { login } from "./auth.controller.js";
+import { loginLimiter } from "../../middlewares/rate.limit.js";
 
-const api = Router()
+const api = Router();
 
-api.post(
-    '/register', [registerValidator], register
-)
+api.post('/login', loginLimiter, login);
 
-api.post('/login', login)
-
-export default api
+export default api;

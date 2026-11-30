@@ -1,67 +1,51 @@
-import User from '../User/user.model.js'
-import { check } from 'express-validator'
-import { checkPassword, encrypt } from '../../utils/encrypt.js'
-import { generateJwt } from '../../utils/jwt.js'
+import User from '../User/user.model.js';
+import { checkPassword } from '../../utils/encrypt.js';
+import { generateJwt } from '../../utils/jwt.js';
 
-export const register = async(req, res)=>{
+export const login = async (req, res) => {
     try {
-        let data = req.body
-        let user = new User(data)
-        user.password = await encrypt(user.password)
-        user.role = 'ADMIN'
-        await user.save()
+        const { userLoggin, password } = req.body || {};
 
-        //Emitir evento socket
-        const io = req.app.get('io');
-        io.emit('newUser', user);
+        if (typeof userLoggin !== 'string' || typeof password !== 'string') {
+            return res.status(400).send({ message: 'Credenciales inválidas' });
+        }
 
+        const identifier = userLoggin.trim();
+        if (!identifier || !password) {
+            return res.status(400).send({ message: 'Debes ingresar usuario y contraseña' });
+        }
 
-        return res.send(
-            {
-                message:`Registro satisfactorio, ya puedes iniciar sesión: ${user.name}`,
-                registeredUser: user
-            }
-        )
-    } catch (error) {
-        return res.status(500).send({messsage:'Error general al registrarse', error})
-    }
-}
+        const identifierLower = identifier.toLowerCase();
 
-export const login = async(req,res)=>{
-    try {
-        let {userLoggin, password} = req.body
+        const user = await User.findOne({
+            $or: [
+                { email: identifier },
+                { email: identifierLower },
+                { username: identifierLower }
+            ]
+        }).select('+password');
 
-        let user = await User.findOne(
-            {
-                $or:[
-                    {email: userLoggin},
-                    {username : userLoggin}
-                ]
-            }
-        )
-
-        if(user && await checkPassword(user.password, password)){
-            let loggedUser = { 
-                uid: user._id,
+        if (user && await checkPassword(user.password, password)) {
+            const loggedUser = {
+                uid: user._id.toString(),
                 name: user.name,
                 surname: user.surname,
                 email: user.email,
                 username: user.username,
                 role: user.role
-            }
+            };
 
-            let token = await generateJwt(loggedUser)
-            return res.send(
-                {
-                    message: `Bienvenido ${user.name}`,
-                    loggedUser,
-                    token
-                }
-            )
-
+            const token = await generateJwt(loggedUser);
+            return res.send({
+                message: `Bienvenido ${user.name}`,
+                loggedUser,
+                token
+            });
         }
-        return res.status(400).send({message:'Credenciales inválidas'})
+
+        return res.status(400).send({ message: 'Credenciales inválidas' });
     } catch (error) {
-        return res.status(500).send({message:'Error general con la función Login', error})
+        console.error('Error en login:', error);
+        return res.status(500).send({ message: 'Error general con la función Login' });
     }
-}
+};

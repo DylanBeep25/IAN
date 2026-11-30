@@ -1,10 +1,14 @@
 //Ficha técnica del tablero
 import React from 'react';
 import { X, Link2, ExternalLink, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { getSafeUrl } from '../../shared/utils/security.jsx';
+import { trackResourceView } from '../../services/api.js';
 
 export default function ModalDetails({ isOpen, onClose, tablero }) {
   // Si no está abierto o no hay datos, no renderizamos nada
   if (!isOpen || !tablero) return null;
+
+  const safeUrl = getSafeUrl(tablero.url);
 
   // Función para cerrar si hacen clic en el fondo oscuro
   const handleBackdropClick = (e) => {
@@ -76,15 +80,18 @@ export default function ModalDetails({ isOpen, onClose, tablero }) {
                 <span className="text-[11px] text-admosa-blue font-medium leading-tight">Acceso directo al directorio oficial de Power BI</span>
               </div>
             </div>
-            <a 
-              href={tablero.url} 
-              target="_blank" 
-              rel="noreferrer" 
-              className="w-full sm:w-auto text-center px-4 py-2 text-xs font-bold text-white bg-admosa-blue hover:bg-admosa-blue/90 rounded-lg shadow-sm transition-all flex items-center justify-center space-x-1.5"
-            >
-              <ExternalLink className="w-4 h-4" />
-              <span>Ir al Tablero Oficial</span>
-            </a>
+            {safeUrl && (
+              <a 
+                href={safeUrl} 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                onClick={() => trackResourceView('dashboard', tablero._id)}
+                className="w-full sm:w-auto text-center px-4 py-2 text-xs font-bold text-white bg-admosa-blue hover:bg-admosa-blue/90 rounded-lg shadow-sm transition-all flex items-center justify-center space-x-1.5"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Ir al Tablero Oficial</span>
+              </a>
+            )}
           </div>
 
           {/* Reglas de Uso */}

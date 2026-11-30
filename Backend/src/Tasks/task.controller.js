@@ -1,22 +1,46 @@
 import Task from "./task.model.js";
 import ExcelJS from 'exceljs';
 
+const ALLOWED_TYPES = ['PROJECT', 'DAILY_TASK', 'MEETING'];
+const ALLOWED_STATUSES = ['IN_PROGRESS', 'COMPLETED', 'BLOCKED', 'DONE_TODAY'];
+
+const sanitizeExcelCell = (value) => {
+    if (value === null || value === undefined) return '';
+    const str = String(value);
+    if (/^[=+\-@\t\r]/.test(str)) {
+        return `'${str}`;
+    }
+    return str;
+};
+
 export const createTask = async (req, res) => {
     try {
-        const userId = req.user.uid; // Corregido a uid
-        const { type, projectName, title, status, progressPercentage, timeSpentMinutes, dueDate, comments, isTemplate } = req.body;
+        const userId = req.user.uid;
+        const { type, projectName, title, status, progressPercentage, timeSpentMinutes, dueDate, comments, isTemplate } = req.body || {};
+
+        if (typeof type !== 'string' || !ALLOWED_TYPES.includes(type)) {
+            return res.status(400).json({ success: false, message: 'Tipo de actividad inválido' });
+        }
+
+        if (typeof title !== 'string' || !title.trim()) {
+            return res.status(400).json({ success: false, message: 'El título es obligatorio' });
+        }
+
+        if (status !== undefined && (typeof status !== 'string' || !ALLOWED_STATUSES.includes(status))) {
+            return res.status(400).json({ success: false, message: 'Estado inválido' });
+        }
 
         const newTask = new Task({
             user: userId,
             type,
-            projectName: type === 'PROJECT' ? projectName : undefined,
-            title,
+            projectName: type === 'PROJECT' && typeof projectName === 'string' ? projectName.trim() : undefined,
+            title: title.trim(),
             status: status || (type === 'DAILY_TASK' || type === 'MEETING' ? 'DONE_TODAY' : 'IN_PROGRESS'),
-            progressPercentage: type === 'PROJECT' ? (progressPercentage || 0) : 100,
-            timeSpentMinutes: timeSpentMinutes || 0,
-            dueDate,
-            comments,
-            isTemplate: isTemplate || false
+            progressPercentage: type === 'PROJECT' ? (Number(progressPercentage) || 0) : 100,
+            timeSpentMinutes: Number(timeSpentMinutes) || 0,
+            dueDate: dueDate || undefined,
+            comments: typeof comments === 'string' ? comments.trim() : '',
+            isTemplate: Boolean(isTemplate)
         });
 
         await newTask.save();
@@ -27,22 +51,21 @@ export const createTask = async (req, res) => {
             task: newTask
         });
     } catch (error) {
+        console.error('Error al crear el registro:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al crear el registro',
-            error: error.message
+            message: 'Error al crear el registro'
         });
     }
 };
 
 export const getTasks = async (req, res) => {
     try {
-        const { uid, role } = req.user; // Usando uid
+        const { uid, role } = req.user;
         const { type, status, activeProjects } = req.query;
 
-        let filter = {};
+        const filter = {};
 
-        // Filtro de negocio: Si no es FULL ADMIN, solo ve lo suyo
         if (role !== 'FULL ADMIN') {
             filter.user = uid;
         }
@@ -51,8 +74,12 @@ export const getTasks = async (req, res) => {
             filter.type = 'PROJECT';
             filter.status = { $ne: 'COMPLETED' };
         } else {
-            if (type) filter.type = type;
-            if (status) filter.status = status;
+            if (typeof type === 'string' && ALLOWED_TYPES.includes(type)) {
+                filter.type = type;
+            }
+            if (typeof status === 'string' && ALLOWED_STATUSES.includes(status)) {
+                filter.status = status;
+            }
         }
 
         const tasks = await Task.find(filter)
@@ -65,20 +92,20 @@ export const getTasks = async (req, res) => {
             tasks
         });
     } catch (error) {
+        console.error('Error al obtener los registros:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al obtener los registros',
-            error: error.message
+            message: 'Error al obtener los registros'
         });
     }
 };
 
 export const getWeeklySummary = async (req, res) => {
     try {
-        // Validación eliminada: La ruta ya lo bloquea con isFullAdmin
-
         const now = new Date();
-        const startOfWeek = new Date(now.setDate(now.getDate() - now.getDay() + 1));
+        const diffToMonday = now.getDay() === 0 ? -6 : 1 - now.getDay();
+        const startOfWeek = new Date(now);
+        startOfWeek.setDate(now.getDate() + diffToMonday);
         startOfWeek.setHours(0, 0, 0, 0);
 
         const endOfWeek = new Date(startOfWeek);
@@ -136,17 +163,17 @@ export const getWeeklySummary = async (req, res) => {
             summary
         });
     } catch (error) {
+        console.error('Error al generar el resumen semanal:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al generar el resumen semanal',
-            error: error.message
+            message: 'Error al generar el resumen semanal'
         });
     }
 };
 
 export const getUserTemplates = async (req, res) => {
     try {
-        const templates = await Task.find({ user: req.user.uid, isTemplate: true }) // Corregido a uid
+        const templates = await Task.find({ user: req.user.uid, isTemplate: true })
             .select('title type projectName timeSpentMinutes comments');
 
         return res.status(200).json({
@@ -154,20 +181,19 @@ export const getUserTemplates = async (req, res) => {
             templates
         });
     } catch (error) {
+        console.error('Error al obtener plantillas:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al obtener plantillas',
-            error: error.message
+            message: 'Error al obtener plantillas'
         });
     }
 };
 
 export const exportTasksToExcel = async (req, res) => {
     try {
-        const { uid, role } = req.user; // Corregido a uid
-        let filter = {};
+        const { uid, role } = req.user;
+        const filter = {};
 
-        // Filtro de negocio
         if (role !== 'FULL ADMIN') filter.user = uid;
 
         const tasks = await Task.find(filter)
@@ -188,16 +214,23 @@ export const exportTasksToExcel = async (req, res) => {
             { header: 'Comentarios', key: 'comments', width: 40 }
         ];
 
-        tasks.forEach(task => {
+        tasks.forEach((task) => {
+            const collaboratorName = task.user
+                ? `${task.user.name || ''} ${task.user.surname || ''}`.trim()
+                : 'Usuario eliminado';
+            const rawTitle = task.type === 'PROJECT'
+                ? `[${task.projectName || ''}] ${task.title}`
+                : task.title;
+
             worksheet.addRow({
-                collaborator: `${task.user.name} ${task.user.surname}`,
-                type: task.type,
-                title: task.type === 'PROJECT' ? `[${task.projectName}] ${task.title}` : task.title,
-                status: task.status,
+                collaborator: sanitizeExcelCell(collaboratorName),
+                type: sanitizeExcelCell(task.type),
+                title: sanitizeExcelCell(rawTitle),
+                status: sanitizeExcelCell(task.status),
                 progress: task.type === 'PROJECT' ? `${task.progressPercentage}%` : 'N/A',
-                timeSpent: task.timeSpentMinutes,
+                timeSpent: Number(task.timeSpentMinutes ?? task.timespend ?? 0),
                 dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : 'N/A',
-                comments: task.comments
+                comments: sanitizeExcelCell(task.comments || '')
             });
         });
 
@@ -207,18 +240,18 @@ export const exportTasksToExcel = async (req, res) => {
         await workbook.xlsx.write(res);
         return res.status(200).end();
     } catch (error) {
+        console.error('Error al generar reporte en Excel:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al generar reporte en Excel',
-            error: error.message
+            message: 'Error al generar reporte en Excel'
         });
     }
-}
+};
 
 export const updateTask = async (req, res) => {
     try {
         const { id } = req.params;
-        const { uid, role } = req.user; // Corregido a uid
+        const { uid, role } = req.user;
 
         const task = await Task.findById(id);
 
@@ -229,7 +262,6 @@ export const updateTask = async (req, res) => {
             });
         }
 
-        // Validación de propiedad usando uid
         if (task.user.toString() !== uid.toString() && role !== 'FULL ADMIN') {
             return res.status(403).json({
                 success: false,
@@ -237,13 +269,83 @@ export const updateTask = async (req, res) => {
             });
         }
 
-        if (req.body.status === 'COMPLETED' && task.type === 'PROJECT') {
-            req.body.progressPercentage = 100;
+        const body = req.body || {};
+        const allowedUpdates = {};
+
+        if (body.type !== undefined) {
+            if (typeof body.type !== 'string' || !ALLOWED_TYPES.includes(body.type)) {
+                return res.status(400).json({ success: false, message: 'Tipo de actividad inválido' });
+            }
+            allowedUpdates.type = body.type;
+        }
+
+        if (body.projectName !== undefined) {
+            if (typeof body.projectName !== 'string') {
+                return res.status(400).json({ success: false, message: 'Nombre de proyecto inválido' });
+            }
+            allowedUpdates.projectName = body.projectName.trim();
+        }
+
+        if (body.title !== undefined) {
+            if (typeof body.title !== 'string' || !body.title.trim()) {
+                return res.status(400).json({ success: false, message: 'Título inválido' });
+            }
+            allowedUpdates.title = body.title.trim();
+        }
+
+        if (body.status !== undefined) {
+            if (typeof body.status !== 'string' || !ALLOWED_STATUSES.includes(body.status)) {
+                return res.status(400).json({ success: false, message: 'Estado inválido' });
+            }
+            allowedUpdates.status = body.status;
+        }
+
+        if (body.progressPercentage !== undefined) {
+            const pct = Number(body.progressPercentage);
+            if (Number.isNaN(pct) || pct < 0 || pct > 100) {
+                return res.status(400).json({ success: false, message: 'El porcentaje de avance debe estar entre 0 y 100' });
+            }
+            allowedUpdates.progressPercentage = pct;
+        }
+
+        if (body.timeSpentMinutes !== undefined) {
+            const mins = Number(body.timeSpentMinutes);
+            if (Number.isNaN(mins) || mins < 0) {
+                return res.status(400).json({ success: false, message: 'El tiempo invertido debe ser un número positivo' });
+            }
+            allowedUpdates.timeSpentMinutes = mins;
+        }
+
+        if (body.dueDate !== undefined) {
+            allowedUpdates.dueDate = body.dueDate || null;
+        }
+
+        if (body.comments !== undefined) {
+            if (typeof body.comments !== 'string') {
+                return res.status(400).json({ success: false, message: 'Comentarios inválidos' });
+            }
+            allowedUpdates.comments = body.comments.trim();
+        }
+
+        if (body.isTemplate !== undefined) {
+            allowedUpdates.isTemplate = Boolean(body.isTemplate);
+        }
+
+        const effectiveType = allowedUpdates.type || task.type;
+        if (allowedUpdates.status === 'COMPLETED' && effectiveType === 'PROJECT') {
+            allowedUpdates.progressPercentage = 100;
+        }
+
+        if (Object.keys(allowedUpdates).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'No se proporcionaron campos válidos para actualizar'
+            });
         }
 
         const updatedTask = await Task.findByIdAndUpdate(
             id,
-            req.body,
+            { $set: allowedUpdates },
             { new: true, runValidators: true }
         );
 
@@ -253,10 +355,10 @@ export const updateTask = async (req, res) => {
             task: updatedTask
         });
     } catch (error) {
+        console.error('Error al actualizar el registro:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al actualizar el registro',
-            error: error.message
+            message: 'Error al actualizar el registro'
         });
     }
 };
@@ -264,7 +366,7 @@ export const updateTask = async (req, res) => {
 export const deleteTask = async (req, res) => {
     try {
         const { id } = req.params;
-        const { uid, role } = req.user; // Corregido a uid
+        const { uid, role } = req.user;
 
         const task = await Task.findById(id);
 
@@ -275,7 +377,6 @@ export const deleteTask = async (req, res) => {
             });
         }
 
-        // Validación de propiedad usando uid
         if (task.user.toString() !== uid.toString() && role !== 'FULL ADMIN') {
             return res.status(403).json({
                 success: false,
@@ -290,10 +391,10 @@ export const deleteTask = async (req, res) => {
             message: 'Registro eliminado correctamente'
         });
     } catch (error) {
+        console.error('Error al eliminar el registro:', error);
         return res.status(500).json({
             success: false,
-            message: 'Error al eliminar el registro',
-            error: error.message
+            message: 'Error al eliminar el registro'
         });
     }
 };

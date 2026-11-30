@@ -1,68 +1,34 @@
-'use strict'
+'use strict';
 
-import User from '../User/user.model.js'
-import { encrypt } from '../../utils/encrypt.js'
+import User from '../User/user.model.js';
+import { checkPassword, encrypt } from '../../utils/encrypt.js';
 
-export const defaultAdmin = async (nameA, surnameA, usernameA, emailA, passwordA, roleA) => {
+const ALLOWED_ROLES = ['ADMIN', 'FULL ADMIN'];
+
+export const getUsers = async (req, res) => {
     try {
-        let adminFound = await User.findOne({ role: 'ADMIN' })
-        let usernameExists = await User.findOne({ username: usernameA })
-        let emailExists = await User.findOne({ email: emailA })
-
-        if (adminFound) {
-            return console.log('El administrador predeterminado ya existe.')
-        }
-
-        if (usernameExists || emailExists) {
-            return console.log('No se puede crear el administrador predeterminado: el nombre de usuario o el correo electrónico ya existen.')
-        }
-
-        const data = {
-            name: nameA,
-            surname: surnameA,
-            username: usernameA,
-            email: emailA,
-            password: await encrypt(passwordA),
-            role: roleA
-        }
-
-        let user = new User(data)
-        await user.save()
-        console.log('Se ha creado un administrador predeterminado.')
-    } catch (err) {
-        console.error('Error al crear el administrador predeterminado:', err)
-    }
-}
-
-
-export const getUsers = async(req, res)=>{
-    try {
-        const users = await User.find().lean()
+        const users = await User.find().select('-password').lean();
 
         return res.status(200).send({
-            success:true,
+            success: true,
             message: "Usuarios encontrados",
             data: users
-        })
-
+        });
     } catch (error) {
-        console.error("Error al obtener usuarios: ", error)
-        return res.status(500).send(
-            {
-                message: "Error general al buscar usuarios"
-            }
-        )
+        console.error("Error al obtener usuarios: ", error);
+        return res.status(500).send({
+            success: false,
+            message: "Error general al buscar usuarios"
+        });
     }
-}
-
+};
 
 export const getUserProfile = async (req, res) => {
     try {
-        
         const id = req.user.uid;
-        
-        const user = await User.findById(id);
-        if(!user){
+
+        const user = await User.findById(id).select('-password');
+        if (!user) {
             return res.status(404).send({
                 success: false,
                 message: 'Usuario no encontrado'
@@ -71,29 +37,51 @@ export const getUserProfile = async (req, res) => {
         return res.send({
             success: true,
             message: 'Usuario encontrado',
-            user // El frontend lo recibirá como res.user
+            user
         });
     } catch (error) {
-        console.error(error);
-        return res.status(500).send({ message: 'Error al encontrar el usuario' });
+        console.error('Error al obtener perfil:', error);
+        return res.status(500).send({ success: false, message: 'Error al encontrar el usuario' });
     }
-}
-
+};
 
 export const createUser = async (req, res) => {
     try {
-        const { name, surname, username, email, password, role } = req.body;
+        const { name, surname, username, email, password, role } = req.body || {};
 
-        // Encriptar la contraseña antes de guardarla usando tu utilidad
+        if (
+            typeof name !== 'string' || !name.trim() ||
+            typeof surname !== 'string' || !surname.trim() ||
+            typeof username !== 'string' || !username.trim() ||
+            typeof email !== 'string' || !email.trim() ||
+            typeof password !== 'string' || password.length < 8
+        ) {
+            return res.status(400).send({
+                success: false,
+                message: "Todos los campos obligatorios deben ser texto válido y la contraseña debe tener al menos 8 caracteres"
+            });
+        }
+
+        const normalizedRole = typeof role === 'string' && role.trim()
+            ? role.trim().toUpperCase()
+            : 'ADMIN';
+
+        if (!ALLOWED_ROLES.includes(normalizedRole)) {
+            return res.status(400).send({
+                success: false,
+                message: "El rol especificado no es válido"
+            });
+        }
+
         const encryptedPassword = await encrypt(password);
 
         const newUser = await User.create({
-            name,
-            surname,
-            username,
-            email,
+            name: name.trim(),
+            surname: surname.trim(),
+            username: username.trim().toLowerCase(),
+            email: email.trim().toLowerCase(),
             password: encryptedPassword,
-            role: role || 'ADMIN' // Asigna ADMIN por defecto si no se especifica
+            role: normalizedRole
         });
 
         return res.status(201).send({
@@ -103,37 +91,50 @@ export const createUser = async (req, res) => {
         });
     } catch (error) {
         console.error("Error al crear usuario: ", error);
-        // Manejo del error de duplicidad en username o email
         if (error.code === 11000) {
             return res.status(400).send({
-                success: false, 
-                message: "El nombre de usuario o correo electrónico ya están en uso" 
+                success: false,
+                message: "El nombre de usuario o correo electrónico ya están en uso"
             });
         }
         return res.status(500).send({
-            success: false, 
-            message: "Error interno al crear el usuario" 
+            success: false,
+            message: "Error interno al crear el usuario"
         });
     }
 };
 
-// ==========================================
-// 4. Actualizar usuario propio
-// ==========================================
 export const updateProfile = async (req, res) => {
     try {
-        const id = req.user.uid; 
-        const { oldPassword, newPassword, name, surname, username, email } = req.body;
+        const id = req.user.uid;
+        const { oldPassword, newPassword, name, surname, username, email } = req.body || {};
 
-        const user = await User.findById(id);
+        const user = await User.findById(id).select('+password');
         if (!user) {
             return res.status(404).send({ success: false, message: "Usuario no encontrado" });
         }
 
-        // --- VALIDACIÓN DE DUPLICADOS CONTRA OTROS USUARIOS ---
-        if (username) {
+        const dataToUpdate = {};
+
+        if (name !== undefined) {
+            if (typeof name !== 'string' || !name.trim()) {
+                return res.status(400).send({ success: false, message: "El nombre no es válido" });
+            }
+            dataToUpdate.name = name.trim();
+        }
+
+        if (surname !== undefined) {
+            if (typeof surname !== 'string' || !surname.trim()) {
+                return res.status(400).send({ success: false, message: "El apellido no es válido" });
+            }
+            dataToUpdate.surname = surname.trim();
+        }
+
+        if (username !== undefined) {
+            if (typeof username !== 'string' || !username.trim()) {
+                return res.status(400).send({ success: false, message: "El nombre de usuario no es válido" });
+            }
             const usernameLower = username.toLowerCase().trim();
-            // Buscamos si ALGUIEN MÁS (que NO sea yo) ya tiene ese username
             const existingUsername = await User.findOne({ username: usernameLower, _id: { $ne: id } });
             if (existingUsername) {
                 return res.status(400).send({
@@ -141,11 +142,14 @@ export const updateProfile = async (req, res) => {
                     message: `El nombre de usuario '${username}' ya está en uso por otra persona.`
                 });
             }
+            dataToUpdate.username = usernameLower;
         }
 
-        if (email) {
+        if (email !== undefined) {
+            if (typeof email !== 'string' || !email.trim()) {
+                return res.status(400).send({ success: false, message: "El correo electrónico no es válido" });
+            }
             const emailLower = email.toLowerCase().trim();
-            // Buscamos si ALGUIEN MÁS (que NO sea yo) ya tiene ese email
             const existingEmail = await User.findOne({ email: emailLower, _id: { $ne: id } });
             if (existingEmail) {
                 return res.status(400).send({
@@ -153,82 +157,97 @@ export const updateProfile = async (req, res) => {
                     message: `El correo '${email}' ya pertenece a otra cuenta.`
                 });
             }
+            dataToUpdate.email = emailLower;
         }
 
-        // CONSTRUIMOS EL OBJETO CON LOS DATOS DE ACTUALIZACIÓN
-        const dataToUpdate = {};
-        if (name) dataToUpdate.name = name.trim();
-        if (surname) dataToUpdate.surname = surname.trim();
-        if (username) dataToUpdate.username = username.toLowerCase().trim();
-        if (email) dataToUpdate.email = email.toLowerCase().trim();
+        if (newPassword !== undefined && newPassword !== '') {
+            if (typeof newPassword !== 'string' || newPassword.length < 8) {
+                return res.status(400).send({
+                    success: false,
+                    message: "La nueva contraseña debe tener al menos 8 caracteres"
+                });
+            }
 
-        // LÓGICA DE CONTRASEÑA
-        if (newPassword) {
-            if (!oldPassword) {
-                return res.status(400).send({ 
-                    success: false, 
-                    message: "Debes ingresar tu contraseña actual para establecer una nueva" 
+            if (typeof oldPassword !== 'string' || !oldPassword) {
+                return res.status(400).send({
+                    success: false,
+                    message: "Debes ingresar tu contraseña actual para establecer una nueva"
                 });
             }
 
             const isMatch = await checkPassword(user.password, oldPassword);
             if (!isMatch) {
-                return res.status(400).send({ 
-                    success: false, 
-                    message: "La contraseña actual es incorrecta" 
+                return res.status(400).send({
+                    success: false,
+                    message: "La contraseña actual es incorrecta"
                 });
             }
 
             dataToUpdate.password = await encrypt(newPassword);
         }
 
-        // ACTUALIZAMOS
+        if (Object.keys(dataToUpdate).length === 0) {
+            return res.status(400).send({
+                success: false,
+                message: "No se proporcionaron campos válidos para actualizar"
+            });
+        }
+
         const updatedUser = await User.findByIdAndUpdate(
-            id, 
-            dataToUpdate, 
+            id,
+            { $set: dataToUpdate },
             { new: true, runValidators: true }
-        );
+        ).select('-password');
 
         return res.status(200).send({
             success: true,
             message: "Perfil actualizado exitosamente",
             user: updatedUser
         });
-
     } catch (error) {
         console.error("Error al actualizar perfil:", error);
         if (error.code === 11000) {
             return res.status(400).send({
-                success: false, 
-                message: "El nombre de usuario o correo electrónico ya están en uso por otro registro" 
+                success: false,
+                message: "El nombre de usuario o correo electrónico ya están en uso por otro registro"
             });
         }
         return res.status(500).send({ success: false, message: "Error al actualizar el perfil" });
     }
 };
 
-// ==========================================
-// 4.2 Actualizar usuarios (FULL ADMIN)
-// ==========================================
 export const adminUpdateUser = async (req, res) => {
     try {
         const { id } = req.params;
-        const { role } = req.body;
+        const { role } = req.body || {};
 
-        if (!role){
-            return res.status(400).send(
-                {
-                    success: false,
-                    message: "El campo 'role' es obligatorio para esta actualización"
-                }
-            )
+        if (typeof role !== 'string' || !role.trim()) {
+            return res.status(400).send({
+                success: false,
+                message: "El campo 'role' es obligatorio para esta actualización"
+            });
+        }
+
+        const normalizedRole = role.trim().toUpperCase();
+        if (!ALLOWED_ROLES.includes(normalizedRole)) {
+            return res.status(400).send({
+                success: false,
+                message: "El rol especificado no es válido"
+            });
+        }
+
+        if (id === req.user.uid && normalizedRole !== 'FULL ADMIN') {
+            return res.status(400).send({
+                success: false,
+                message: "No puedes reducir tu propio rol de administrador completo"
+            });
         }
 
         const updatedUser = await User.findByIdAndUpdate(
-            id, 
-            {role : role.toUpperCase()},
+            id,
+            { $set: { role: normalizedRole } },
             { new: true, runValidators: true }
-        );
+        ).select('-password');
 
         if (!updatedUser) {
             return res.status(404).send({ success: false, message: "Usuario no encontrado" });
@@ -241,29 +260,30 @@ export const adminUpdateUser = async (req, res) => {
         });
     } catch (error) {
         console.error("Error en adminUpdateUser:", error);
-        return res.status(500).send(
-            { 
-                success: false, message: "Error al actualizar rol de usuario" 
-            }
-        );
+        return res.status(500).send({
+            success: false,
+            message: "Error al actualizar rol de usuario"
+        });
     }
 };
 
-
-
-// ==========================================
-// 5. ELIMINAR USUARIO (Delete)
-// ==========================================
 export const deleteUser = async (req, res) => {
     try {
         const { id } = req.params;
-        
-        const deletedUser = await User.findByIdAndDelete(id);
+
+        if (id === req.user.uid) {
+            return res.status(400).send({
+                success: false,
+                message: "No puedes eliminar tu propia cuenta"
+            });
+        }
+
+        const deletedUser = await User.findByIdAndDelete(id).select('-password');
 
         if (!deletedUser) {
             return res.status(404).send({
-                success: false, 
-                message: "Usuario no encontrado para eliminar" 
+                success: false,
+                message: "Usuario no encontrado para eliminar"
             });
         }
 
@@ -275,8 +295,8 @@ export const deleteUser = async (req, res) => {
     } catch (error) {
         console.error("Error al eliminar usuario: ", error);
         return res.status(500).send({
-            success: false, 
-            message: "Error interno al intentar eliminar el usuario" 
+            success: false,
+            message: "Error interno al intentar eliminar el usuario"
         });
     }
 };

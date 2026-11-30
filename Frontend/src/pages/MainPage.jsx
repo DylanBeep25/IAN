@@ -12,6 +12,8 @@ import {AdminDashboards} from "../pages/Admin/AdminDashboards.jsx"
 import { AdminRawData } from "./Admin/AdminRawData.jsx";
 import { AdminSynonyms } from "./Admin/AdminGlossary.jsx";
 import { AdminUsers } from "./Admin/AdminUsers.jsx";
+import { AdminMetrics } from "./Admin/AdminMetrics.jsx";
+import { AdminUpdateLogs } from "./Admin/AdminUpdateLogs.jsx";
 import UserProfile from "./Admin/UserProfile.jsx";
 
 export const MainPage = () => {
@@ -97,6 +99,16 @@ export const MainPage = () => {
                         <Route 
                             path="/admin/glosario" 
                             element={isAdmin ? <AdminSynonyms /> : <Navigate to="/home" replace />} 
+                        />
+
+                        <Route 
+                            path="/admin/reportes" 
+                            element={isAdmin ? <AdminMetrics /> : <Navigate to="/home" replace />} 
+                        />
+
+                        <Route 
+                            path="/admin/historial" 
+                            element={isAdmin ? <AdminUpdateLogs /> : <Navigate to="/home" replace />} 
                         />
 
                         {/* REDIRECCIONES POR DEFECTO */}

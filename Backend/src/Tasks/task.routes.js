@@ -1,24 +1,24 @@
 import { Router } from "express";
 import { createTask, deleteTask, exportTasksToExcel, getTasks, getUserTemplates, getWeeklySummary, updateTask } from "./task.controller.js";
 import { hasRole, isFullAdmin, validateJwt } from "../../middlewares/validate.jwt.js";
+import { validateObjectId } from "../../middlewares/validate.objectid.js";
 
-const api = Router()
+const api = Router();
 
-api.use(validateJwt)
+api.use(validateJwt);
 
-api.get('/tasks', hasRole('ADMIN', 'FULL ADMIN'),getTasks)
-api.post('/createTask', hasRole('ADMIN', 'FULL ADMIN'), createTask)
-api.put('/updateTask/:id', hasRole('ADMIN', 'FULL ADMIN'),updateTask)
-api.delete('/deleteTask/:id', hasRole('ADMIN', 'FULL ADMIN'),deleteTask)
+api.get('/tasks', hasRole('ADMIN', 'FULL ADMIN'), getTasks);
+api.post('/createTask', hasRole('ADMIN', 'FULL ADMIN'), createTask);
+api.put('/updateTask/:id', [hasRole('ADMIN', 'FULL ADMIN'), validateObjectId('id')], updateTask);
+api.delete('/deleteTask/:id', [hasRole('ADMIN', 'FULL ADMIN'), validateObjectId('id')], deleteTask);
 
-//recommendations
-//resumen semanal
-api.get('/summary', isFullAdmin, getWeeklySummary)
+// Resumen semanal
+api.get('/summary', isFullAdmin, getWeeklySummary);
 
-//recomendacioens
-api.get('/templates', hasRole('ADMIN', 'FULL ADMIN'),getUserTemplates)
+// Plantillas
+api.get('/templates', hasRole('ADMIN', 'FULL ADMIN'), getUserTemplates);
 
-//exportar a excel
-api.get('/toExcel', hasRole('ADMIN', 'FULL ADMIN'), exportTasksToExcel)
+// Exportar a excel
+api.get('/toExcel', hasRole('ADMIN', 'FULL ADMIN'), exportTasksToExcel);
 
-export default api
+export default api;

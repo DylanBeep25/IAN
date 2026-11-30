@@ -1,36 +1,39 @@
 import axios from "axios";
-//"http://localhost:3200"
-const render_url = import.meta.env.VITE_API_URL || "https://ian-4xua.onrender.com"
+
+const apiBaseUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:3200" : "");
+
+const attachAuthInterceptor = (instance) => {
+    instance.interceptors.request.use(
+        (config) => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
+            return config;
+        },
+        (error) => Promise.reject(error)
+    );
+};
 
 const apiDashboard = axios.create({
-    baseURL: render_url,
+    baseURL: apiBaseUrl,
     timeout: 75000
-})
+});
 
 const apiAuth = axios.create({
-    baseURL: `${render_url}/auth`,
+    baseURL: `${apiBaseUrl}/auth`,
     timeout: 75000
-})
+});
 
 const apiUser = axios.create({
-    baseURL: `${render_url}/user`,
+    baseURL: `${apiBaseUrl}/user`,
     timeout: 75000
-})
+});
 
+attachAuthInterceptor(apiDashboard);
+attachAuthInterceptor(apiUser);
 
-apiUser.interceptors.request.use(
-    (config)=>{
-        const token = localStorage.getItem('token')
-        if(token){
-            config.headers.Authorization = `Bearer ${token}`
-        }
-        return config
-    },
-    (error)=>{
-        return Promise.reject(error)
-    }
-)
-export default apiUser
+export default apiUser;
 
 //Obtener todos los tableros
 export const getAllDashboards = async() =>{
@@ -40,7 +43,7 @@ export const getAllDashboards = async() =>{
     } catch (error) {
         return {
             error: true,
-            error
+            message: error.response?.data?.message || 'Error al obtener tableros'
         }
     }
 }
@@ -115,8 +118,7 @@ export const getRecommendations = async(prompt, chatHistory = []) => {
         console.error("Axios falló al llamar a ianRecommendation: ", error);
         return {
             error: true,
-            message: error.response?.data?.message || 'Error de conexión',
-            error
+            message: error.response?.data?.message || 'Error de conexión'
         };
     }
 }
@@ -131,7 +133,7 @@ export const getAllSynonyms = async() =>{
     } catch (error) {
         return {
             error: true,
-            error
+            message: error.response?.data?.message || 'Error al obtener sinónimos'
         }
     }
 }
@@ -205,7 +207,7 @@ export const getRawData = async()=>{
     } catch (error) {
         return {
             error: true,
-            error
+            message: error.response?.data?.message || 'Error al obtener información cruda'
         }
     }
 }
@@ -462,6 +464,41 @@ export const exportTasksToExcel = async () => {
         return {
             error: true,
             message: 'Error al exportar el archivo Excel'
+        };
+    }
+};
+
+// --------- MÉTRICAS DE USO Y BITÁCORA DE ACTUALIZACIONES ---------
+
+export const trackResourceView = (type, id) => {
+    if (!type || !id) return;
+    const normalizedType = String(type).toLowerCase();
+    if (normalizedType !== 'dashboard' && normalizedType !== 'rawdata') return;
+
+    // Registro asíncrono no bloqueante (fire-and-forget)
+    apiDashboard.post(`/api/metrics/track/${normalizedType}/${id}`).catch(() => {});
+};
+
+export const getMetricsReport = async () => {
+    try {
+        const res = await apiDashboard.get('/api/metrics/report');
+        return res.data;
+    } catch (error) {
+        return {
+            error: true,
+            message: error.response?.data?.message || 'Error al obtener el reporte de consumo'
+        };
+    }
+};
+
+export const getUpdateLogs = async (params = {}) => {
+    try {
+        const res = await apiDashboard.get('/api/logs/updates', { params });
+        return res.data;
+    } catch (error) {
+        return {
+            error: true,
+            message: error.response?.data?.message || 'Error al obtener el historial de actualizaciones'
         };
     }
 };

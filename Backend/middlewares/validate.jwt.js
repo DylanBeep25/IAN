@@ -6,27 +6,40 @@ import {findUser} from '../utils/db.validators.js'
 // Middleware para validar el JWT
 export const validateJwt = async(req, res, next) => {
     try {
-        let secretKey = process.env.SECRET_KEY
-        let { authorization } = req.headers
-        
-        if (!authorization) return res.status(401).send({ message: 'No estás autorizado, permisos de administador necesario' })
-        
-        let token = authorization.replace(/^Bearer\s+/, "")
+        const secretKey = process.env.SECRET_KEY
+        if (!secretKey) {
+            console.error('SECRET_KEY no está configurada')
+            return res.status(500).send({ message: 'Error de configuración de autenticación' })
+        }
 
-        let user = jwt.verify(token, secretKey)
-
-        const validateUser = await findUser(user.uid)
+        const { authorization } = req.headers
         
-        if (!validateUser) return res.status(404).send({
+        if (!authorization) return res.status(401).send({ message: 'No estás autorizado, permisos de administrador necesarios' })
+        
+        const token = authorization.replace(/^Bearer\s+/i, "").trim()
+        if (!token) return res.status(401).send({ message: 'Token no proporcionado' })
+
+        const decoded = jwt.verify(token, secretKey, { algorithms: ['HS256'] })
+
+        const validateUser = await findUser(decoded.uid)
+        
+        if (!validateUser) return res.status(401).send({
             success: false,
             message: 'Usuario no encontrado - No autorizado'
         })
         
-        req.user = user
+        req.user = {
+            uid: validateUser._id.toString(),
+            name: validateUser.name,
+            surname: validateUser.surname,
+            email: validateUser.email,
+            username: validateUser.username,
+            role: validateUser.role
+        }
         next()
     } catch (err) {
-        console.error(err)
-        return res.status(401).send({ message: 'Credenciales inválidas' })
+        console.error('Error validando JWT:', err.message)
+        return res.status(401).send({ message: 'Credenciales inválidas o sesión expirada' })
     }
 }
 
@@ -48,14 +61,13 @@ export const isFullAdmin = async(req, res, next) => {
     }
 }
 
-// Middleware para verificar si el usuario es cliente
+// Middleware para verificar si el usuario es administrador
 export const isAdmin = async(req, res, next) => {
     try {
-        let { role, name } = req.user
-        console.log(role, name)
-        if (!role || role !== 'ADMIN') return res.status(403).send({
+        const { role } = req.user || {}
+        if (!role || (role !== 'ADMIN' && role !== 'FULL ADMIN')) return res.status(403).send({
             success: false,
-            message: `No tienes acceso | Adaptado solo para administradores: ${name}`
+            message: 'No tienes acceso | Solo para administradores'
         })
         next()
     } catch (err) {

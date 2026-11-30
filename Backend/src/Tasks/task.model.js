@@ -9,7 +9,7 @@ const taskSchema = new Schema(
         },
         type: {
             type: String,
-            enum: ['PROJECT', 'DAILY_TASK'],
+            enum: ['PROJECT', 'DAILY_TASK', 'MEETING'],
             required: [true, 'Type is required']
         },
         // Nombre del proyecto (obligatorio solo si type === 'PROJECT')
@@ -36,7 +36,7 @@ const taskSchema = new Schema(
             max: 100,
             default: 0
         },
-        timespend:{
+        timeSpentMinutes:{
             type: Number,
             min: 0,
             default: 0

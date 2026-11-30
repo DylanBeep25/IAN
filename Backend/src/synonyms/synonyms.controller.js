@@ -1,5 +1,32 @@
-// src/controllers/synonyms.controller.js
-import Synonyms from '../synonyms/synonyms.model.js'; // Ajusta la ruta según tu estructura
+// src/synonyms/synonyms.controller.js
+import Synonyms from '../synonyms/synonyms.model.js';
+
+const buildSynonymWhitelist = (body = {}) => {
+    const allowed = {};
+
+    if (body.termino !== undefined) {
+        if (typeof body.termino !== 'string' || !body.termino.trim()) {
+            return { error: "El campo 'termino' debe ser un texto válido" };
+        }
+        allowed.termino = body.termino.trim();
+    }
+
+    if (body.significado !== undefined) {
+        if (typeof body.significado !== 'string' || !body.significado.trim()) {
+            return { error: "El campo 'significado' debe ser un texto válido" };
+        }
+        allowed.significado = body.significado.trim();
+    }
+
+    if (body.sinonimos !== undefined) {
+        if (!Array.isArray(body.sinonimos) || !body.sinonimos.every((s) => typeof s === 'string')) {
+            return { error: "El campo 'sinonimos' debe ser un arreglo de cadenas de texto" };
+        }
+        allowed.sinonimos = body.sinonimos.map((s) => s.trim()).filter(Boolean);
+    }
+
+    return { data: allowed };
+};
 
 // ==========================================
 // 1. OBTENER TODOS (Listar)
@@ -7,7 +34,7 @@ import Synonyms from '../synonyms/synonyms.model.js'; // Ajusta la ruta según t
 export const getSynonyms = async (req, res) => {
     try {
         const sinonimos = await Synonyms.find().lean();
-        
+
         return res.status(200).json({
             message: "Sinónimos obtenidos exitosamente",
             data: sinonimos
@@ -36,30 +63,28 @@ export const getSynonymById = async (req, res) => {
         });
     } catch (error) {
         console.error("Error al buscar sinónimo por ID: ", error);
-        return res.status(500).json({ message: "Error al buscar el sinónimo. Verifica el ID." });
+        return res.status(500).json({ message: "Error al buscar el sinónimo." });
     }
 };
 
 // ==========================================
 // 3. AGREGAR (Crear)
 // ==========================================
-// ==========================================
-// 3. AGREGAR (Crear)
-// ==========================================
 export const addSynonym = async (req, res) => {
     try {
-        // AHORA RECIBIMOS TAMBIÉN LOS SINÓNIMOS DESDE EL FRONTEND
-        const { termino, significado, sinonimos } = req.body;
+        const { data, error } = buildSynonymWhitelist(req.body);
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
 
-        if (!termino || !significado) {
+        if (!data.termino || !data.significado) {
             return res.status(400).json({ message: "Los campos 'termino' y 'significado' son obligatorios" });
         }
 
         const nuevoSinonimo = await Synonyms.create({
-            termino: termino.trim(),
-            significado: significado.trim(),
-            // Si el frontend no manda sinónimos, guardamos un arreglo vacío
-            sinonimos: sinonimos || [] 
+            termino: data.termino,
+            significado: data.significado,
+            sinonimos: data.sinonimos || []
         });
 
         return res.status(201).json({
@@ -81,11 +106,19 @@ export const addSynonym = async (req, res) => {
 export const updateSynonym = async (req, res) => {
     try {
         const { id } = req.params;
-        const datosAActualizar = req.body;
+        const { data, error } = buildSynonymWhitelist(req.body);
+
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
+
+        if (Object.keys(data).length === 0) {
+            return res.status(400).json({ message: "No se proporcionaron campos válidos para actualizar" });
+        }
 
         const sinonimoActualizado = await Synonyms.findByIdAndUpdate(
-            id, 
-            datosAActualizar, 
+            id,
+            { $set: data },
             { new: true, runValidators: true }
         );
 
@@ -112,7 +145,7 @@ export const updateSynonym = async (req, res) => {
 export const deleteSynonym = async (req, res) => {
     try {
         const { id } = req.params;
-        
+
         const sinonimoEliminado = await Synonyms.findByIdAndDelete(id);
 
         if (!sinonimoEliminado) {
